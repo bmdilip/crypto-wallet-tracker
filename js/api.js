@@ -326,9 +326,15 @@ export async function fetchBinanceTempPrices(items = []) {
       const querySym = sym.replace(/USDT$/, '');
       try {
         const ds = await fetchJson(`https://api.dexscreener.com/latest/dex/search?q=${encodeURIComponent(querySym)}`, 6000);
-        const pairs = (ds?.pairs || []).filter(
-          (p) => p.baseToken?.symbol?.toUpperCase() === querySym && Number(p.priceUsd) > 0
-        );
+        const refPrice = item.entryUsd || item.lastUsd || 0;
+        const pairs = (ds?.pairs || []).filter((p) => {
+          if (p.baseToken?.symbol?.toUpperCase() !== querySym) return false;
+          const px = Number(p.priceUsd);
+          if (!(px > 0)) return false;
+          // Guard against unrelated copycat tickers on other chains
+          if (refPrice > 0 && (px < refPrice * 0.15 || px > refPrice * 10)) return false;
+          return true;
+        });
         if (pairs.length) {
           pairs.sort((a, b) => (b.liquidity?.usd || 0) - (a.liquidity?.usd || 0));
           out[sym] = {
