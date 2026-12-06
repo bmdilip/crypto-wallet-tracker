@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b1020" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="description" content="Read-only Ethereum wallet tracker with live prices, lot P&L, drawdowns, and ₹3 Cr goal progress." />
+  <title>VaultPulse — Crypto Wallet Tracker</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" href="./icons/icon-192.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="./icons/icon-192.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+  <script src="https://unpkg.com/lightweight-charts@4.2.1/dist/lightweight-charts.standalone.production.js" defer></script>
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Sticky Top Toolbar -->
+    <header class="top-bar" role="banner">
+      <div class="top-bar-left">
+        <div class="brand-mark" aria-hidden="true" title="Lucky Wealth Tracker">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none">
+            <path d="M12 12c-1.8-4-6.2-4-6.2-0.5 0 2.1 2.2 3.3 6.2 0.5zm0 0c4-1.8 4-6.2 0.5-6.2-2.1 0-3.3 2.2-0.5 6.2zm0 0c1.8 4 6.2 4 6.2 0.5 0-2.1-2.2-3.3-6.2-0.5zm0 0c-4 1.8-4 6.2-0.5 6.2 2.1 0 3.3-2.2 0.5-6.2z" fill="#0b0e11"/>
+            <path d="M12 12c0 4.5-1.2 7.5-3 9.5" stroke="#0b0e11" stroke-width="2" stroke-linecap="round"/>
+          </svg>
+        </div>
+        <div class="top-title-group">
+          <h1 id="page-title" class="page-title">Overview</h1>
+          <div class="status-line">
+            <span class="read-only-pill" title="Strictly read-only: no keys, no signing">Read-Only</span>
+            <span id="last-updated" class="last-updated">Last updated --:--:--</span>
+          </div>
+        </div>
+      </div>
+      <div class="top-bar-actions">
+        <button id="currency-toggle" class="icon-pill-btn" type="button" aria-label="Toggle currency between INR and USD">
+          <span id="currency-label">₹ INR</span>
+        </button>
+        <button id="refresh-btn" class="icon-btn" type="button" aria-label="Refresh live prices">
+          <svg class="refresh-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+            <polyline points="21 3 21 9 15 9" />
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Offline / Error Banner -->
+    <div id="status-banner" class="status-banner hidden" role="status" aria-live="polite"></div>
+
+    <!-- Pull-to-refresh indicator -->
+    <div id="ptr-indicator" class="ptr-indicator" aria-hidden="true">
+      <span class="ptr-spinner"></span>
+      <span class="ptr-text">Pull to refresh</span>
+    </div>
+
+    <!-- Main Content Views -->
+    <main id="main-content" class="main-content" tabindex="-1">
+      <section id="view-home" class="view active" aria-label="Home Overview"></section>
+      <section id="view-holdings" class="view" aria-label="Holdings List"></section>
+      <section id="view-activity" class="view" aria-label="Activity & Lots"></section>
+      <section id="view-goals" class="view" aria-label="Goals & What-If"></section>
+      <section id="view-settings" class="view" aria-label="Settings"></section>
+    </main>
+
+    <!-- Bottom Tab Bar -->
+    <nav class="bottom-nav" aria-label="Primary navigation">
+      <button class="nav-item active" data-tab="home" type="button">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+        <span>Home</span>
+      </button>
+      <button class="nav-item" data-tab="holdings" type="button">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>
+        <span>Holdings</span>
+      </button>
+      <button class="nav-item" data-tab="activity" type="button">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+        <span>Activity</span>
+      </button>
+      <button class="nav-item" data-tab="goals" type="button">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>
+        <span>Goals</span>
+      </button>
+      <button class="nav-item" data-tab="settings" type="button">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        <span>Settings</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Bottom Sheet Modal (Token Detail & Lot CRUD) -->
+  <div id="sheet-backdrop" class="sheet-backdrop hidden" aria-hidden="true">
+    <div id="sheet-panel" class="sheet-panel" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="sheet-header">
+        <h2 id="sheet-title" class="sheet-title">Details</h2>
+        <button id="sheet-close" class="icon-btn" type="button" aria-label="Close panel">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div id="sheet-body" class="sheet-body"></div>
+    </div>
+  </div>
+
+  <!-- Info Tooltip Modal -->
+  <div id="tooltip-popover" class="tooltip-popover hidden" role="tooltip">
+    <div class="tooltip-content">
+      <p id="tooltip-text"></p>
+      <button id="tooltip-close" class="btn-text" type="button">Got it</button>
+    </div>
+  </div>
+
+  <!-- Toast / Undo Snackbar -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite">
+    <span id="toast-message"></span>
+    <button id="toast-action" class="toast-action hidden" type="button"></button>
+  </div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>

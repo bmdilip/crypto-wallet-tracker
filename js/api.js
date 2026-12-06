@@ -1,0 +1,277 @@
+/**
+ * Live data sources & caching layer:
+ * - On-chain Ethereum transfers (Proxy -> Etherscan -> Blockscout zero-key fallback)
+ * - Live & historical prices (CoinGecko + DexScreener fallback)
+ * - Daily USD -> INR FX rate (open.er-api.com + frankfurter fallback)
+ */
+
+import { getCache, setCache } from './db.js';
+
+const FX_TTL_MS = 24 * 60 * 60 * 1000;
+const PRICE_TTL_MS = 30 * 1000;
+const TX_TTL_MS = 5 * 60 * 1000;
+const CHART_TTL_MS = 15 * 60 * 1000;
+
+async function fetchJson(url, timeoutMs = 12000) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, { signal: ctrl.signal });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return await res.json();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function fetchUsdToInr() {
+  const cached = await getCache('fx_usd_inr');
+  if (cached && Date.now() - cached.updatedAt < FX_TTL_MS) {
+    return cached.value;
+  }
+  try {
+    const data = await fetchJson('https://open.er-api.com/v6/latest/USD');
+    const rate = data?.rates?.INR;
+    if (rate && Number.isFinite(rate)) {
+      await setCache('fx_usd_inr', rate);
+      return rate;
+    }
+  } catch (_) {
+    // Fallback to Frankfurter
+    try {
+      const data = await fetchJson('https://api.frankfurter.app/latest?from=USD&to=INR');
+      const rate = data?.rates?.INR;
+      if (rate && Number.isFinite(rate)) {
+        await setCache('fx_usd_inr', rate);
+        return rate;
+      }
+    } catch (_) {}
+  }
+  return cached?.value || 85.0;
+}
+
+function buildExplorerUrl(proxyUrl, etherscanKey, params) {
+  const qs = new URLSearchParams(params);
+  if (proxyUrl) {
+    const base = proxyUrl.replace(/\/$/, '');
+    return `${base}/etherscan?${qs.toString()}`;
+  }
+  if (etherscanKey) {
+    qs.set('apikey', etherscanKey);
+    return `https://api.etherscan.io/v2/api?chainid=1&${qs.toString()}`;
+  }
+  // Zero-key public fallback via Blockscout Ethereum Mainnet
+  return `https://eth.blockscout.com/api?${qs.toString()}`;
+}
+
+export async function fetchWalletTransfers(address, settings, { force = false } = {}) {
+  const cacheKey = `txs_${address.toLowerCase()}`;
+  const cached = await getCache(cacheKey);
+  if (!force && cached && Date.now() - cached.updatedAt < TX_TTL_MS) {
+    return cached.value;
+  }
+
+  const proxyUrl = settings?.proxyUrl?.trim();
+  const apiKey = settings?.etherscanKey?.trim();
+
+  const tokenUrl = buildExplorerUrl(proxyUrl, apiKey, {
+    module: 'account',
+    action: 'tokentx',
+    address,
+    startblock: '0',
+    endblock: '99999999',
+    sort: 'asc'
+  });
+
+  const ethUrl = buildExplorerUrl(proxyUrl, apiKey, {
+    module: 'account',
+    action: 'txlist',
+    address,
+    startblock: '0',
+    endblock: '99999999',
+    sort: 'asc'
+  });
+
+  try {
+    const [tokenRes, ethRes] = await Promise.all([
+      fetchJson(tokenUrl),
+      fetchJson(ethUrl)
+    ]);
+
+    const tokentx = Array.isArray(tokenRes?.result) ? tokenRes.result : [];
+    const txlist = Array.isArray(ethRes?.result) ? ethRes.result : [];
+    const payload = { tokentx, txlist };
+    await setCache(cacheKey, payload);
+    return payload;
+  } catch (err) {
+    if (cached?.value) return cached.value;
+    throw err;
+  }
+}
+
+export async function fetchLivePrices({ contracts = [], includeEth = true, proxyUrl = '' }) {
+  const cleanContracts = [...new Set(contracts.map((c) => c.toLowerCase()).filter(Boolean))];
+  const cacheKey = `prices_v2_${cleanContracts.join(',')}`;
+  const cached = await getCache(cacheKey);
+  if (cached && cached.value?.btc && Date.now() - cached.updatedAt < PRICE_TTL_MS) {
+    return cached.value;
+  }
+
+  const base = proxyUrl ? proxyUrl.replace(/\/$/, '') + '/coingecko' : 'https://api.coingecko.com/api/v3';
+  const prices = {}; // key: 'eth' or contractAddress -> { usd, change24h, logo, name }
+
+  // 1. ETH & BTC benchmark prices in one call
+  if (includeEth) {
+    try {
+      const ethData = await fetchJson(`${base}/simple/price?ids=ethereum,bitcoin&vs_currencies=usd&include_24hr_change=true`);
+      if (ethData?.ethereum?.usd) {
+        prices.eth = {
+          usd: ethData.ethereum.usd,
+          change24h: ethData.ethereum.usd_24h_change ?? 0,
+          logo: 'https://assets.coingecko.com/coins/images/279/small/ethereum.png'
+        };
+      }
+      if (ethData?.bitcoin?.usd) {
+        prices.btc = {
+          usd: ethData.bitcoin.usd,
+          change24h: ethData.bitcoin.usd_24h_change ?? 0
+        };
+      }
+    } catch (_) {}
+
+    // Fallback for BTC via Binance public ticker if CoinGecko rate-limited
+    if (!prices.btc) {
+      try {
+        const b = await fetchJson('https://api.binance.com/api/v3/ticker/24hr?symbol=BTCUSDT');
+        if (b?.lastPrice) {
+          prices.btc = {
+            usd: Number(b.lastPrice),
+            change24h: Number(b.priceChangePercent || 0)
+          };
+        }
+      } catch (_) {}
+    }
+  }
+
+  // 2. ERC-20 token prices via CoinGecko contract endpoint (chunked by 40)
+  for (let i = 0; i < cleanContracts.length; i += 40) {
+    const chunk = cleanContracts.slice(i, i + 40);
+    try {
+      const url = `${base}/simple/token_price/ethereum?contract_addresses=${chunk.join(',')}&vs_currencies=usd&include_24hr_change=true`;
+      const data = await fetchJson(url);
+      for (const addr of chunk) {
+        const entry = data?.[addr];
+        if (entry?.usd) {
+          prices[addr] = {
+            usd: entry.usd,
+            change24h: entry.usd_24h_change ?? 0
+          };
+        }
+      }
+    } catch (_) {}
+  }
+
+  // 3. DexScreener fallback for tokens missing on CoinGecko
+  const missing = cleanContracts.filter((c) => !prices[c]);
+  for (let i = 0; i < missing.length; i += 25) {
+    const chunk = missing.slice(i, i + 25);
+    try {
+      const ds = await fetchJson(`https://api.dexscreener.com/latest/dex/tokens/${chunk.join(',')}`);
+      const pairs = Array.isArray(ds?.pairs) ? ds.pairs : [];
+      for (const addr of chunk) {
+        const ethPairs = pairs.filter(
+          (p) => p.chainId === 'ethereum' && p.baseToken?.address?.toLowerCase() === addr && Number(p.priceUsd) > 0
+        );
+        if (ethPairs.length) {
+          ethPairs.sort((a, b) => (b.liquidity?.usd || 0) - (a.liquidity?.usd || 0));
+          const best = ethPairs[0];
+          prices[addr] = {
+            usd: Number(best.priceUsd),
+            change24h: Number(best.priceChange?.h24 ?? 0),
+            logo: best.info?.imageUrl || '',
+            dexOnly: true
+          };
+        }
+      }
+    } catch (_) {}
+  }
+
+  if (Object.keys(prices).length > 0) {
+    await setCache(cacheKey, prices);
+    return prices;
+  }
+  return cached?.value || prices;
+}
+
+export async function fetchTokenHistory(tokenKey, days = '365', proxyUrl = '', symbol = '', interval = '1d') {
+  const safeDays = days === 'max' ? '365' : String(days);
+  const key = `chart_v2_${tokenKey}_${interval}_${safeDays}`;
+  const cached = await getCache(key);
+  if (cached && Date.now() - cached.updatedAt < (interval === '1h' ? 5 * 60 * 1000 : CHART_TTL_MS)) {
+    return cached.value;
+  }
+
+  // 1. Fast, CORS-friendly Binance klines (1h for 1D/1W, 1d for 1M+)
+  if (symbol) {
+    try {
+      const binSym = `${symbol.toUpperCase()}USDT`;
+      const limit = interval === '1h' ? 168 : 365;
+      const klines = await fetchJson(
+        `https://api.binance.com/api/v3/klines?symbol=${encodeURIComponent(binSym)}&interval=${interval}&limit=${limit}`
+      );
+      if (Array.isArray(klines) && klines.length) {
+        const pts = klines.map((k) => ({
+          time: Math.floor(k[0] / 1000),
+          usd: Number(k[4])
+        })).filter((p) => p.usd > 0);
+        if (pts.length) {
+          await setCache(key, pts);
+          return pts;
+        }
+      }
+    } catch (_) {}
+  }
+
+  // 2. CoinGecko fallback
+  const base = proxyUrl ? proxyUrl.replace(/\/$/, '') + '/coingecko' : 'https://api.coingecko.com/api/v3';
+  const cgDays = interval === '1h' ? '7' : safeDays;
+  const url =
+    tokenKey === 'eth'
+      ? `${base}/coins/ethereum/market_chart?vs_currency=usd&days=${cgDays}`
+      : tokenKey === 'btc'
+        ? `${base}/coins/bitcoin/market_chart?vs_currency=usd&days=${cgDays}`
+        : `${base}/coins/ethereum/contract/${tokenKey}/market_chart?vs_currency=usd&days=${cgDays}`;
+
+  try {
+    const data = await fetchJson(url);
+    const pts = (data?.prices || []).map(([ts, price]) => ({
+      time: Math.floor(ts / 1000),
+      usd: price
+    }));
+    if (pts.length) {
+      await setCache(key, pts);
+      return pts;
+    }
+  } catch (_) {}
+
+  return cached?.value || [];
+}
+
+/**
+ * Lookup historical USD price at a specific timestamp using cached or fetched market_chart.
+ */
+export async function lookupHistoricalUsd(tokenKey, timestampMs, proxyUrl = '', symbol = '') {
+  const pts = await fetchTokenHistory(tokenKey, '365', proxyUrl, symbol);
+  if (!pts.length) return null;
+  const targetSec = Math.floor(timestampMs / 1000);
+  let best = pts[0];
+  let bestDiff = Math.abs(pts[0].time - targetSec);
+  for (const p of pts) {
+    const diff = Math.abs(p.time - targetSec);
+    if (diff < bestDiff) {
+      bestDiff = diff;
+      best = p;
+    }
+  }
+  return bestDiff <= 14 * 86400 ? best.usd : null;
+}

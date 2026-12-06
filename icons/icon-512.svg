@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#181d27"/>
+      <stop offset="100%" stop-color="#0b0e11"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fcd535"/>
+      <stop offset="100%" stop-color="#f0b90b"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <g transform="translate(256,230)">
+    <path d="M0 0 C-38 -86 -128 -86 -128 -10 C-128 38 -74 64 0 0 Z" fill="url(#gold)"/>
+    <path d="M0 0 C86 -38 86 -128 10 -128 C-38 -128 -64 -74 0 0 Z" fill="url(#gold)"/>
+    <path d="M0 0 C38 86 128 86 128 10 C128 -38 74 -64 0 0 Z" fill="url(#gold)"/>
+    <path d="M0 0 C-86 38 -86 128 -10 128 C38 128 64 74 0 0 Z" fill="url(#gold)"/>
+    <path d="M0 0 C0 90 -22 150 -58 186" fill="none" stroke="#0ecb81" stroke-width="20" stroke-linecap="round"/>
+  </g>
+  <text x="256" y="454" text-anchor="middle" font-family="system-ui, sans-serif" font-size="54" font-weight="800" fill="#fcd535">₹3Cr</text>
+</svg>
