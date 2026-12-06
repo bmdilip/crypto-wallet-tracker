@@ -565,7 +565,7 @@ html, body {
 }
 
 .holding-row {
-  padding: 10px 12px;
+  padding: 15px 14px;
   cursor: pointer;
   transition: background 0.15s ease;
 }
@@ -584,38 +584,38 @@ html, body {
 .hr-left1 {
   display: flex;
   align-items: baseline;
-  gap: 6px;
+  gap: 7px;
   min-width: 0;
 }
 
 .hr-sym {
   font-weight: 800;
-  font-size: 14px;
+  font-size: 16px;
   color: var(--text);
 }
 
 .hr-price {
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 600;
   color: var(--text-muted);
 }
 
 .hr-24h {
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 700;
 }
 
 .hr-val {
   font-weight: 800;
-  font-size: 14px;
+  font-size: 16px;
   color: var(--text);
   white-space: nowrap;
 }
 
 .hr-line2 {
-  font-size: 11px;
+  font-size: 13px;
   color: var(--text-muted);
-  margin-top: 2px;
+  margin-top: 4px;
 }
 
 .hr-line3 {
@@ -623,8 +623,8 @@ html, body {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin-top: 3px;
-  font-size: 11px;
+  margin-top: 5px;
+  font-size: 13px;
   font-weight: 600;
 }
 
