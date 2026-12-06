@@ -120,8 +120,34 @@ export async function fetchLivePrices({ contracts = [], includeEth = true, proxy
   const base = proxyUrl ? proxyUrl.replace(/\/$/, '') + '/coingecko' : 'https://api.coingecko.com/api/v3';
   const prices = {}; // key: 'eth' or contractAddress -> { usd, change24h, logo, name }
 
-  // 1. ETH & BTC benchmark prices in one call
-  if (includeEth) {
+  // 0. Fast 1-request Binance 24h ticker for user's core tokens + BTC + ETH (zero CORS / zero rate-limit)
+  const BINANCE_MAP = {
+    COTIUSDT: '0xddb3422497e61e13543bea06989c0789117555c5',
+    WLDUSDT: '0x163f8c2467924be0ae7b5347228cabf260318753',
+    SYRUPUSDT: '0x643c4e15d7d62ad0abec4a9bd4b001aa3ef52d66',
+    WUSDT: '0xb0ffa8000886e57f86dd5264b9582b2ad87b2b91',
+    RLCUSDT: '0x607f4c5bb672230e8672085532f7e901544a7375',
+    BTCUSDT: 'btc',
+    ETHUSDT: 'eth'
+  };
+  try {
+    const syms = encodeURIComponent(JSON.stringify(Object.keys(BINANCE_MAP)));
+    const tickers = await fetchJson(`https://api.binance.com/api/v3/ticker/24hr?symbols=${syms}`);
+    if (Array.isArray(tickers)) {
+      for (const t of tickers) {
+        const key = BINANCE_MAP[t.symbol];
+        if (key && Number(t.lastPrice) > 0) {
+          prices[key] = {
+            usd: Number(t.lastPrice),
+            change24h: Number(t.priceChangePercent || 0)
+          };
+        }
+      }
+    }
+  } catch (_) {}
+
+  // 1. ETH & BTC benchmark fallback if Binance missed any
+  if (includeEth && (!prices.eth || !prices.btc)) {
     try {
       const ethData = await fetchJson(`${base}/simple/price?ids=ethereum,bitcoin&vs_currencies=usd&include_24hr_change=true`);
       if (ethData?.ethereum?.usd) {

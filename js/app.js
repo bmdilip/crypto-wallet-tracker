@@ -25,7 +25,8 @@ import {
   parseOnChainLots,
   reconcileLots,
   buildPortfolio,
-  VERIFIED_BUY_PRICES_USD
+  VERIFIED_BUY_PRICES_USD,
+  BASELINE_WALLET_LOTS
 } from './portfolio.js';
 import {
   renderHome,
@@ -632,6 +633,11 @@ async function init() {
     localStorage.setItem('vp_hide_eth_v1', '1');
   }
   state.lots = await getAllLots();
+  // Seed baseline wallet lots on fresh devices (e.g. iPhone Safari) so portfolio renders immediately even if Blockscout rate-limits
+  if (!state.lots.length) {
+    state.lots = BASELINE_WALLET_LOTS.map((l) => ({ ...l, buyPriceINR: l.buyPriceUSD * state.fxRate }));
+    await putLotsBulk(state.lots);
+  }
   // Ensure verified Binance Spot buy prices are applied to unedited Dec 2026+ lots
   let patched = false;
   const decStart = new Date('2026-12-01T00:00:00').getTime();

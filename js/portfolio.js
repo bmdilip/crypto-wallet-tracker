@@ -23,6 +23,95 @@ export const VERIFIED_BUY_PRICES_USD = {
   RLC: 0.294
 };
 
+// Instant baseline seed for fresh devices (iPhone Safari, etc.) when explorer APIs rate-limit
+export const BASELINE_WALLET_LOTS = [
+  {
+    id: 'seed_coti_2026_12',
+    source: 'onchain',
+    wallet: '0x35D8a5C54471AA3bebc6502166435FBb8C88c664',
+    tokenKey: '0xddb3422497e61e13543bea06989c0789117555c5',
+    symbol: 'COTI',
+    name: 'COTI',
+    contractAddress: '0xddb3422497e61e13543bea06989c0789117555c5',
+    timestamp: new Date('2026-12-04T17:54:25+05:30').getTime(),
+    qty: 594983.020441,
+    buyPriceUSD: 0.00723,
+    buyPriceINR: null,
+    needsPrice: false,
+    edited: false,
+    hidden: false,
+    note: 'Binance Spot Buy ($0.00723)'
+  },
+  {
+    id: 'seed_wld_2026_12',
+    source: 'onchain',
+    wallet: '0x35D8a5C54471AA3bebc6502166435FBb8C88c664',
+    tokenKey: '0x163f8c2467924be0ae7b5347228cabf260318753',
+    symbol: 'WLD',
+    name: 'Worldcoin',
+    contractAddress: '0x163f8c2467924be0ae7b5347228cabf260318753',
+    timestamp: new Date('2026-12-04T17:55:47+05:30').getTime(),
+    qty: 13215.0483,
+    buyPriceUSD: 0.229,
+    buyPriceINR: null,
+    needsPrice: false,
+    edited: false,
+    hidden: false,
+    note: 'Binance Spot Buy ($0.229)'
+  },
+  {
+    id: 'seed_syrup_2026_12',
+    source: 'onchain',
+    wallet: '0x35D8a5C54471AA3bebc6502166435FBb8C88c664',
+    tokenKey: '0x643c4e15d7d62ad0abec4a9bd4b001aa3ef52d66',
+    symbol: 'SYRUP',
+    name: 'Maple Finance',
+    contractAddress: '0x643c4e15d7d62ad0abec4a9bd4b001aa3ef52d66',
+    timestamp: new Date('2026-12-04T18:12:51+05:30').getTime(),
+    qty: 38306.869161,
+    buyPriceUSD: 0.0705,
+    buyPriceINR: null,
+    needsPrice: false,
+    edited: false,
+    hidden: false,
+    note: 'Binance Spot Buy ($0.0705)'
+  },
+  {
+    id: 'seed_w_2026_12',
+    source: 'onchain',
+    wallet: '0x35D8a5C54471AA3bebc6502166435FBb8C88c664',
+    tokenKey: '0xb0ffa8000886e57f86dd5264b9582b2ad87b2b91',
+    symbol: 'W',
+    name: 'Wormhole',
+    contractAddress: '0xb0ffa8000886e57f86dd5264b9582b2ad87b2b91',
+    timestamp: new Date('2026-12-04T17:54:51+05:30').getTime(),
+    qty: 309524.6754,
+    buyPriceUSD: 0.00867,
+    buyPriceINR: null,
+    needsPrice: false,
+    edited: false,
+    hidden: false,
+    note: 'Binance Spot Buy ($0.00867)'
+  },
+  {
+    id: 'seed_rlc_2026_12',
+    source: 'onchain',
+    wallet: '0x35D8a5C54471AA3bebc6502166435FBb8C88c664',
+    tokenKey: '0x607f4c5bb672230e8672085532f7e901544a7375',
+    symbol: 'RLC',
+    name: 'iExec RLC',
+    contractAddress: '0x607f4c5bb672230e8672085532f7e901544a7375',
+    timestamp: new Date('2026-12-04T20:43:34+05:30').getTime(),
+    qty: 7295.117357,
+    buyPriceUSD: 0.294,
+    buyPriceINR: null,
+    needsPrice: false,
+    edited: false,
+    hidden: false,
+    note: 'Binance Spot Buy ($0.294)'
+  }
+];
+
 export const RANGES = [
   { id: '1D', label: '1D', seconds: 86400 },
   { id: '1W', label: '1W', seconds: 7 * 86400 },
@@ -186,11 +275,13 @@ export function parseOnChainLots(walletAddress, { tokentx = [], txlist = [] }, {
  * without overwriting user edits or manual lots.
  */
 export function reconcileLots(existingLots, onChainLots, fxRate = 85) {
-  const byId = new Map(existingLots.map((l) => [l.id, l]));
+  // Drop temporary seed lots once real on-chain lots are available
+  const cleanExisting = existingLots.filter((l) => !String(l.id).startsWith('seed_'));
+  const byId = new Map(cleanExisting.map((l) => [l.id, l]));
   const merged = [];
 
   // Keep all manual lots
-  for (const l of existingLots) {
+  for (const l of cleanExisting) {
     if (l.source === 'manual') merged.push(l);
   }
 
