@@ -13,7 +13,8 @@ import {
   deleteLot,
   clearAllCache,
   exportBackup,
-  importBackup
+  importBackup,
+  DEFAULT_BINANCE_TEMP
 } from './db.js';
 import {
   fetchUsdToInr,
@@ -668,6 +669,11 @@ async function init() {
     state.settings.currency = 'USD';
     await saveSettings(state.settings);
     localStorage.setItem('vp_usd_default_v1', '1');
+  }
+  if (!localStorage.getItem('vp_btemp_v2')) {
+    state.settings.binanceTemp = DEFAULT_BINANCE_TEMP;
+    await saveSettings(state.settings);
+    localStorage.setItem('vp_btemp_v2', '1');
   }
   state.lots = await getAllLots();
   // Seed baseline wallet lots on fresh devices (e.g. iPhone Safari) so portfolio renders immediately even if Blockscout rate-limits
