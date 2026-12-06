@@ -17,7 +17,7 @@ export const DEFAULT_SETTINGS = {
   wallets: [DEFAULT_WALLET],
   trackFromDate: DEFAULT_TRACK_FROM,
   btcBenchmarkUSD: DEFAULT_BTC_BENCHMARK_USD,
-  currency: 'INR',
+  currency: 'USD',
   goalINR: 30000000, // ₹3 Crore
   targetMultiple: 20,
   refreshSec: 60,

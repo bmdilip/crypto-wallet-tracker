@@ -56,7 +56,7 @@ const state = {
   histories: {},
   fxRate: 85,
   portfolio: { positions: [], filteredSpam: [], totals: { totalValueINR: 0, totalInvestedINR: 0, totalPnlINR: 0, totalPnlPct: 0, dayChangeINR: 0, dayChangePct: 0, goalINR: 30000000, goalPct: 0, goalRemainingINR: 30000000, multipleNeeded: 0 } },
-  homeRange: '1M',
+  homeRange: '1D',
   holdingsSearch: '',
   holdingsSort: 'value',
   expandedHoldingKey: null,
@@ -64,7 +64,7 @@ const state = {
   isLoading: true,
   lastUpdated: null,
   activeDetailTokenKey: null,
-  detailRange: '1M'
+  detailRange: '1D'
 };
 
 let refreshTimer = null;
@@ -266,7 +266,7 @@ function openTokenDetail(tokenKey) {
   const pos = state.portfolio.positions.find((p) => p.tokenKey === tokenKey);
   if (!pos) return;
   state.activeDetailTokenKey = tokenKey;
-  state.detailRange = '1M';
+  state.detailRange = '1D';
   openSheet(`${pos.name} (${pos.symbol})`);
   renderTokenDetailSheet(qs('#sheet-body'), pos, state, state.detailRange);
 }
@@ -631,6 +631,11 @@ async function init() {
       await saveSettings(state.settings);
     }
     localStorage.setItem('vp_hide_eth_v1', '1');
+  }
+  if (!localStorage.getItem('vp_usd_default_v1')) {
+    state.settings.currency = 'USD';
+    await saveSettings(state.settings);
+    localStorage.setItem('vp_usd_default_v1', '1');
   }
   state.lots = await getAllLots();
   // Seed baseline wallet lots on fresh devices (e.g. iPhone Safari) so portfolio renders immediately even if Blockscout rate-limits
