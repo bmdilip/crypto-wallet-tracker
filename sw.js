@@ -1,4 +1,4 @@
-const CACHE_NAME = 'vaultpulse-v20';
+const CACHE_NAME = 'vaultpulse-v21';
 const APP_SHELL = [
   './',
   './index.html',

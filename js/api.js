@@ -327,19 +327,19 @@ export async function fetchBinanceTempPrices(items = []) {
       try {
         const ds = await fetchJson(`https://api.dexscreener.com/latest/dex/search?q=${encodeURIComponent(querySym)}`, 6000);
         const refPrice = item.lastUsd || item.entryUsd || 0;
-        const nameHint = (item.name || '').split(' ')[0].toLowerCase();
         const pairs = (ds?.pairs || []).filter((p) => {
           if (p.baseToken?.symbol?.toUpperCase() !== querySym) return false;
           const px = Number(p.priceUsd);
           if (!(px > 0)) return false;
-          // For Alpha tokens, ensure name matches or price is within realistic range of known price
-          if (item.kind === 'alpha' && nameHint && p.baseToken?.name) {
-            const bName = p.baseToken.name.toLowerCase();
-            if (!bName.includes(nameHint) && refPrice > 0 && (px < refPrice * 0.5 || px > refPrice * 1.5)) {
-              return false;
-            }
+          // For Alpha tokens, require exact name match AND tight range to avoid copycat pools
+          if (item.kind === 'alpha') {
+            const bName = (p.baseToken?.name || '').toLowerCase();
+            if (querySym === 'VELVET' && !bName.includes('velvet')) return false;
+            if (querySym === 'GUA' && !bName.includes('superfortune')) return false;
+            if (refPrice > 0 && (px < refPrice * 0.8 || px > refPrice * 1.15)) return false;
+          } else if (refPrice > 0 && (px < refPrice * 0.25 || px > refPrice * 4)) {
+            return false;
           }
-          if (refPrice > 0 && (px < refPrice * 0.25 || px > refPrice * 4)) return false;
           return true;
         });
         if (pairs.length) {

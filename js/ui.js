@@ -152,9 +152,12 @@ export function renderHome(container, state) {
           <span class="badge badge-muted">${positions.length} token${positions.length === 1 ? '' : 's'}</span>
         </div>
       </div>
-      <div class="hero-value tabular">${formatMoney(totals.totalValueINR, cur, fxRate)}</div>
-      <div class="muted tabular" style="font-size:12px;margin:-4px 0 10px;">
-        (Total incl. Binance Temp ${formatMoney(tempSummary.totalINR, cur, fxRate, { compact: true })}: <strong style="color:var(--text);">${formatMoney(combinedTotalINR, cur, fxRate)}</strong>)
+      <div class="hero-value tabular" style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;">
+        <span>${formatMoney(totals.totalValueINR, cur, fxRate)}</span>
+        <span class="muted tabular" style="font-size:15px;font-weight:600;">(${formatMoney(combinedTotalINR, cur, fxRate, { decimals: 0 })})</span>
+      </div>
+      <div class="tabular" style="font-size:13px;font-weight:700;color:var(--accent);margin:-2px 0 10px;">
+        Binance Temp: ${formatMoney(tempSummary.totalINR, cur, fxRate)}
       </div>
       <div class="hero-submetrics">
         <div>
