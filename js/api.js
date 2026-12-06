@@ -283,6 +283,67 @@ export async function fetchTokenHistory(tokenKey, days = '365', proxyUrl = '', s
   return cached?.value || [];
 }
 
+  // 4. Lookup historical USD price at a specific timestamp using cached or fetched market_chart.
+export async function fetchBinanceTempPrices(items = []) {
+  const out = {}; // symbol -> { usd, change24h }
+  if (!items.length) return out;
+
+  // Spot symbols on Binance
+  const spotSyms = items
+    .filter((i) => i.kind === 'spot' && i.symbol !== 'USDT')
+    .map((i) => `${i.symbol.toUpperCase()}USDT`);
+
+  if (spotSyms.length) {
+    try {
+      const qs = encodeURIComponent(JSON.stringify(spotSyms));
+      const data = await fetchJson(`https://api.binance.com/api/v3/ticker/24hr?symbols=${qs}`, 6000);
+      if (Array.isArray(data)) {
+        for (const t of data) {
+          const baseSym = t.symbol.replace(/USDT$/, '');
+          if (Number(t.lastPrice) > 0) {
+            out[baseSym] = { usd: Number(t.lastPrice), change24h: Number(t.priceChangePercent || 0) };
+          }
+        }
+      }
+    } catch (_) {}
+  }
+
+  // Futures & Alpha symbols: try Binance Futures public endpoint first, then DexScreener search
+  const otherItems = items.filter((i) => i.kind !== 'spot');
+  await Promise.allSettled(
+    otherItems.map(async (item) => {
+      const sym = item.symbol.toUpperCase();
+      if (item.kind === 'futures') {
+        try {
+          const f = await fetchJson(`https://fapi.binance.com/fapi/v1/ticker/24hr?symbol=${encodeURIComponent(sym)}`, 4000);
+          if (Number(f?.lastPrice) > 0) {
+            out[sym] = { usd: Number(f.lastPrice), change24h: Number(f.priceChangePercent || 0) };
+            return;
+          }
+        } catch (_) {}
+      }
+      // DexScreener fallback by base symbol
+      const querySym = sym.replace(/USDT$/, '');
+      try {
+        const ds = await fetchJson(`https://api.dexscreener.com/latest/dex/search?q=${encodeURIComponent(querySym)}`, 6000);
+        const pairs = (ds?.pairs || []).filter(
+          (p) => p.baseToken?.symbol?.toUpperCase() === querySym && Number(p.priceUsd) > 0
+        );
+        if (pairs.length) {
+          pairs.sort((a, b) => (b.liquidity?.usd || 0) - (a.liquidity?.usd || 0));
+          out[sym] = {
+            usd: Number(pairs[0].priceUsd),
+            change24h: Number(pairs[0].priceChange?.h24 ?? item.change24h ?? 0)
+          };
+        }
+      } catch (_) {}
+    })
+  );
+
+  out.USDT = { usd: 1, change24h: 0 };
+  return out;
+}
+
 /**
  * Lookup historical USD price at a specific timestamp using cached or fetched market_chart.
  */

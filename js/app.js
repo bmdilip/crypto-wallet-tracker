@@ -19,7 +19,8 @@ import {
   fetchUsdToInr,
   fetchWalletTransfers,
   fetchLivePrices,
-  fetchTokenHistory
+  fetchTokenHistory,
+  fetchBinanceTempPrices
 } from './api.js';
 import {
   parseOnChainLots,
@@ -35,7 +36,8 @@ import {
   renderGoals,
   renderSettings,
   renderTokenDetailSheet,
-  renderLotFormSheet
+  renderLotFormSheet,
+  renderBinanceTempSheet
 } from './ui.js';
 import { formatTimeHMS, formatMoney } from './format.js';
 
@@ -53,6 +55,7 @@ const state = {
   lots: [],
   balances: {},
   prices: {},
+  tempPrices: {},
   histories: {},
   fxRate: 85,
   portfolio: { positions: [], filteredSpam: [], totals: { totalValueINR: 0, totalInvestedINR: 0, totalPnlINR: 0, totalPnlPct: 0, dayChangeINR: 0, dayChangePct: 0, goalINR: 30000000, goalPct: 0, goalRemainingINR: 30000000, multipleNeeded: 0 } },
@@ -213,6 +216,7 @@ async function syncAllData({ force = false } = {}) {
       includeEth: true,
       proxyUrl: state.settings.proxyUrl
     });
+    state.tempPrices = await fetchBinanceTempPrices(state.settings.binanceTemp);
 
     state.lastUpdated = Date.now();
     rebuildPortfolio();
@@ -403,6 +407,34 @@ function bindEvents() {
       if (key === 'btc') return;
       state.expandedHoldingKey = state.expandedHoldingKey === key ? null : key;
       renderHoldings(qs('#view-holdings'), state);
+      return;
+    }
+
+    if (e.target.closest('#open-binance-temp-btn')) {
+      openSheet('Binance Temp Holdings');
+      renderBinanceTempSheet(qs('#sheet-body'), state);
+      return;
+    }
+
+    const editTempBtn = e.target.closest('[data-edit-temp]');
+    if (editTempBtn) {
+      const id = editTempBtn.dataset.editTemp;
+      const item = (state.settings.binanceTemp || []).find((x) => x.id === id);
+      if (!item) return;
+      const newQtyStr = window.prompt(`Update ${item.symbol} ${item.kind === 'futures' ? 'Margin (USD)' : 'Quantity'}:`, item.kind === 'futures' ? item.marginUsd : item.qty);
+      if (newQtyStr === null) return;
+      const val = Number(newQtyStr);
+      if (!Number.isFinite(val) || val < 0) return;
+      if (val === 0) {
+        state.settings.binanceTemp = state.settings.binanceTemp.filter((x) => x.id !== id);
+      } else if (item.kind === 'futures') {
+        item.marginUsd = val;
+      } else {
+        item.qty = val;
+      }
+      await saveSettings(state.settings);
+      renderBinanceTempSheet(qs('#sheet-body'), state);
+      renderActiveView();
       return;
     }
 

@@ -44,8 +44,51 @@ export function renderSkeletonHome() {
   `;
 }
 
+export function computeBinanceTempSummary(settings, tempPrices = {}, fxRate = 85) {
+  const items = settings?.binanceTemp || [];
+  let totalUsd = 0;
+  let totalPnlUsd = 0;
+  const rows = items.map((item) => {
+    const live = tempPrices[item.symbol.toUpperCase()];
+    const priceUsd = live?.usd ?? item.lastUsd ?? item.entryUsd ?? 0;
+    const change24h = live?.change24h ?? item.change24h ?? 0;
+    let valueUsd = 0;
+    let pnlUsd = 0;
+    let pnlPct = 0;
+    if (item.kind === 'futures') {
+      pnlUsd = (priceUsd - item.entryUsd) * item.qty;
+      valueUsd = (item.marginUsd || 0) + pnlUsd;
+      pnlPct = item.marginUsd > 0 ? (pnlUsd / item.marginUsd) * 100 : 0;
+    } else {
+      valueUsd = item.qty * priceUsd;
+      const costUsd = item.qty * (item.entryUsd || priceUsd);
+      pnlUsd = valueUsd - costUsd;
+      pnlPct = costUsd > 0 ? (pnlUsd / costUsd) * 100 : 0;
+    }
+    totalUsd += valueUsd;
+    totalPnlUsd += pnlUsd;
+    return {
+      ...item,
+      priceUsd,
+      change24h,
+      valueUsd,
+      valueINR: valueUsd * fxRate,
+      pnlUsd,
+      pnlINR: pnlUsd * fxRate,
+      pnlPct
+    };
+  });
+  return {
+    rows,
+    totalUsd,
+    totalINR: totalUsd * fxRate,
+    totalPnlUsd,
+    totalPnlINR: totalPnlUsd * fxRate
+  };
+}
+
 export function renderHome(container, state) {
-  const { portfolio, settings, fxRate, homeRange, isLoading, prices, histories } = state;
+  const { portfolio, settings, fxRate, homeRange, isLoading, prices, histories, tempPrices } = state;
   if (isLoading && !portfolio.positions.length) {
     container.innerHTML = renderSkeletonHome();
     return;
@@ -55,6 +98,8 @@ export function renderHome(container, state) {
   const { totals, positions } = portfolio;
   const pnlCls = totals.totalPnlINR >= 0 ? 'pos' : 'neg';
   const dayCls = totals.dayChangeINR >= 0 ? 'pos' : 'neg';
+  const tempSummary = computeBinanceTempSummary(settings, tempPrices, fxRate);
+  const combinedTotalINR = totals.totalValueINR + tempSummary.totalINR;
 
   const btcEntryUsd = settings.btcBenchmarkUSD || 53000;
   const btcNowUsd = prices?.btc?.usd ?? null;
@@ -102,9 +147,15 @@ export function renderHome(container, state) {
     <div class="card hero-card">
       <div class="card-header">
         <span class="card-label">Portfolio Value ${infoBtn('value')}</span>
-        <span class="badge badge-muted">${positions.length} token${positions.length === 1 ? '' : 's'}</span>
+        <div style="display:flex;align-items:center;gap:6px;">
+          <button id="open-binance-temp-btn" class="badge badge-info" style="border:1px solid var(--border-strong);cursor:pointer;padding:4px 9px;" type="button">Binance Temp ↗</button>
+          <span class="badge badge-muted">${positions.length} token${positions.length === 1 ? '' : 's'}</span>
+        </div>
       </div>
       <div class="hero-value tabular">${formatMoney(totals.totalValueINR, cur, fxRate)}</div>
+      <div class="muted tabular" style="font-size:12px;margin:-4px 0 10px;">
+        (Total incl. Binance Temp ${formatMoney(tempSummary.totalINR, cur, fxRate, { compact: true })}: <strong style="color:var(--text);">${formatMoney(combinedTotalINR, cur, fxRate)}</strong>)
+      </div>
       <div class="hero-submetrics">
         <div>
           <div class="submetric-label">Invested ${infoBtn('invested')}</div>
@@ -350,6 +401,62 @@ export function renderHoldings(container, state) {
         <option value="target" ${holdingsSort === 'target' ? 'selected' : ''}>% to ${settings.targetMultiple}x</option>
         <option value="date" ${holdingsSort === 'date' ? 'selected' : ''}>Buy Date</option>
       </select>
+    </div>
+    <button id="open-binance-temp-btn" class="btn btn-secondary" style="width:100%;margin-top:10px;border-color:var(--border-strong);" type="button">
+      Binance Temp Holdings (${formatMoney(computeBinanceTempSummary(settings, state.tempPrices, fxRate).totalINR, cur, fxRate)}) ↗
+    </button>
+  `;
+}
+
+export function renderBinanceTempSheet(sheetBody, state) {
+  const { settings, fxRate, tempPrices } = state;
+  const cur = settings.currency;
+  const summary = computeBinanceTempSummary(settings, tempPrices, fxRate);
+
+  sheetBody.innerHTML = `
+    <div class="card" style="padding:12px 14px;margin-bottom:12px;">
+      <div style="display:flex;justify-content:space-between;align-items:baseline;">
+        <div>
+          <div class="muted" style="font-size:11px;text-transform:uppercase;">Binance Temp Total</div>
+          <div class="tabular" style="font-size:22px;font-weight:800;">${formatMoney(summary.totalINR, cur, fxRate)}</div>
+        </div>
+        <div class="tabular ${summary.totalPnlINR >= 0 ? 'pos' : 'neg'}" style="font-weight:700;font-size:13px;">
+          PNL: ${formatMoney(summary.totalPnlINR, cur, fxRate)}
+        </div>
+      </div>
+    </div>
+
+    <div class="holdings-list">
+      ${summary.rows.map((r) => {
+        const pnlCls = r.pnlINR >= 0 ? 'pos' : 'neg';
+        const kindBadge = r.kind === 'futures' ? 'Cross 2X' : r.kind === 'alpha' ? 'Alpha' : 'Spot';
+        return `
+          <div class="holding-row-wrap">
+            <div class="holding-row" style="cursor:default;">
+              <div class="hr-line1">
+                <div class="hr-left1">
+                  <span class="hr-sym">${escapeHtml(r.symbol)}</span>
+                  <span class="hr-price tabular">${formatMoney(r.priceUsd * fxRate, cur, fxRate)}</span>
+                  <span class="hr-24h tabular ${r.change24h >= 0 ? 'pos' : 'neg'}">${formatPct(r.change24h)}</span>
+                </div>
+                <div class="hr-val tabular">${formatMoney(r.valueINR, cur, fxRate)}</div>
+              </div>
+              <div class="hr-line2 tabular">
+                ${r.kind === 'futures'
+                  ? `Margin ${formatMoney((r.marginUsd || 0) * fxRate, cur, fxRate)} · Entry ${formatMoney(r.entryUsd * fxRate, cur, fxRate)}`
+                  : `Qty ${formatQty(r.qty)} · Cost ${formatMoney(r.entryUsd * fxRate, cur, fxRate)}`}
+              </div>
+              <div class="hr-line3">
+                <span class="tabular ${pnlCls}">${formatPct(r.pnlPct)} (${formatMoney(r.pnlINR, cur, fxRate)})</span>
+                <span style="display:flex;align-items:center;gap:8px;">
+                  <span class="badge badge-muted" style="font-size:10px;">${kindBadge}</span>
+                  <button class="btn-text" style="padding:2px 6px;min-height:28px;font-size:12px;" data-edit-temp="${escapeHtml(r.id)}" type="button">Edit</button>
+                </span>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('')}
     </div>
   `;
 }

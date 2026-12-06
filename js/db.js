@@ -12,6 +12,15 @@ export const DEFAULT_WALLET = '0x35D8a5C54471AA3bebc6502166435FBb8C88c664';
 export const DEFAULT_TRACK_FROM = '2026-12-01';
 export const DEFAULT_BTC_BENCHMARK_USD = 53000;
 
+export const DEFAULT_BINANCE_TEMP = [
+  { id: 'bt_act', kind: 'spot', symbol: 'ACT', name: 'Act I : The AI Prophecy', qty: 110591.1981, entryUsd: 0.00671, lastUsd: 0.01035, change24h: 0 },
+  { id: 'bt_usdt', kind: 'spot', symbol: 'USDT', name: 'TetherUS', qty: 1099.1717, entryUsd: 1.0, lastUsd: 1.0, change24h: 0 },
+  { id: 'bt_velvet', kind: 'alpha', symbol: 'VELVET', name: 'Velvet (Alpha)', qty: 11250.234864, entryUsd: 0.066561, lastUsd: 0.070402, change24h: 5.77 },
+  { id: 'bt_gua', kind: 'alpha', symbol: 'GUA', name: 'SUPERFORTUNE (Alpha)', qty: 25694.27031, entryUsd: 0.029119, lastUsd: 0.030756, change24h: 5.62 },
+  { id: 'bt_ake', kind: 'futures', symbol: 'AKEUSDT', name: 'AKE Perp 2X', qty: 2179008, marginUsd: 549.10, entryUsd: 0.000448, lastUsd: 0.0005040, change24h: 20.86 },
+  { id: 'bt_river', kind: 'futures', symbol: 'RIVERUSDT', name: 'RIVER Perp 2X', qty: 1960.14, marginUsd: 487.38, entryUsd: 0.5098, lastUsd: 0.496948, change24h: 0 }
+];
+
 export const DEFAULT_SETTINGS = {
   id: 'user_settings',
   wallets: [DEFAULT_WALLET],
@@ -24,7 +33,8 @@ export const DEFAULT_SETTINGS = {
   theme: 'dark',
   proxyUrl: '',
   etherscanKey: '',
-  hiddenTokens: ['eth']
+  hiddenTokens: ['eth'],
+  binanceTemp: DEFAULT_BINANCE_TEMP
 };
 
 function openDB() {
